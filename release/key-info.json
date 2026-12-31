@@ -1,0 +1,9 @@
+{
+  "keyId": "w11cat-release-2026-rsa2048",
+  "algorithm": "RSASSA-PKCS1-v1_5-SHA256",
+  "keySize": 2048,
+  "publicKeyFile": "release/public-key.xml",
+  "publicKeySha256": "c3c955d1d21b964fc52ce412aca8015cbb38f26722183954ab86c52d675e2e9e",
+  "createdAtUtc": "2026-12-31T00:00:00Z",
+  "note": "Release signing public key. Private key is kept offline outside the repository."
+}

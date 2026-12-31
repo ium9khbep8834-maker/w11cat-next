@@ -1,0 +1,15 @@
+# Line-ending policy: store and check out text files as LF on every platform.
+# The README one-liner bootstrap test parses a literal command line, so a CRLF
+# checkout would break it; binaries are explicitly marked so they stay untouched.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.dll binary
+*.exe binary
+*.zip binary
+*.pdb binary
+
+# Signed / byte-exact distribution metadata: never normalize line endings.
+dist/release-manifest.json -text
+dist/release-manifest.sig -text

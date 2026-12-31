@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup zig 0.15.2
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: PowerShell syntax check (tools / tests)
+        shell: powershell
+        run: |
+          $failed = $false
+          Get-ChildItem -Path tools, tests -Filter *.ps1 -Recurse | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors -and $errors.Count -gt 0) {
+              Write-Host ("PARSE_FAIL " + $_.Name + ": " + $errors[0].Message)
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+          Write-Host "POWERSHELL_PARSE_OK"
+
+      - name: Verify release chain (VERSION / release.json / signed manifest / dist ZIP / bootstrap / README)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify_release.ps1
+
+      - name: Build DLL and watcher (two-pass with embedded DLL hash)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_zig.ps1
+
+      - name: Check embedded DLL hash matches the CI-built DLL
+        shell: powershell
+        run: |
+          $dll = (Get-FileHash build\w11cat.dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          $watch = (Get-FileHash build\w11cat-watch.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hdr = Get-Content src\w11cat\watch\expected_dll_hash.h -Raw -Encoding UTF8
+          if ($hdr -notmatch $dll) { throw "expected_dll_hash.h does not match CI-built w11cat.dll" }
+          Write-Host ("CI_BUILD_DLL_SHA256 " + $dll)
+          Write-Host ("CI_BUILD_WATCH_SHA256 " + $watch)
+          $distDll = (Get-FileHash dist\w11cat.dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host ("SHIPPED_DIST_DLL_SHA256 " + $distDll)
+          if ($dll -ne $distDll) { Write-Host "NOTE: CI-built binary differs from shipped dist binary (SDK/toolchain difference); shipped dist is verified separately by verify_release.ps1" }
+
+      - name: Run full test suite (unit / security / release trust / watcher / bootstrap / install / lifecycle)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\run_tests.ps1
+
+      - name: Record provenance hashes
+        shell: powershell
+        run: |
+          Get-FileHash build\w11cat.dll, build\w11cat-watch.exe, dist\w11cat.dll, dist\w11cat-watch.exe -Algorithm SHA256
+          Get-Content dist\SHA256SUMS.txt
+          Get-Content dist\release-manifest.json
+          Get-Content release\release.json
+          Get-Content VERSION
